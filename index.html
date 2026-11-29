@@ -6,7 +6,7 @@
 <script>
 const AUTHOR={
   buttonText:'Подякувати автору',          // надпись на кнопке вверху страницы
-  title:'Дякую, що користуєтесь',          // заголовок окна
+  title:'Дякую, що користуєтесь!',          // заголовок окна
   text:'Буду вдячний любому донату! Сергій М', // текст в окне (Enter = новая строка: используйте \n)
   url:'https://send.monobank.ua/jar/3vu3tgbVep'                                      // ссылка, например 'https://t.me/ваш_ник'. Если указана, в окне появится кнопка «Перейти»
 };
@@ -79,21 +79,25 @@ textarea{width:100%;font:inherit;color:var(--tx);background:#262d3c;border:1px s
     <p class="hint">Или перетащите файлы прямо на ячейку. Клик по миниатюре кладёт фото в выбранную ячейку.</p>
   </section>
   <section id="sec-free" hidden>
-    <h2>Слои: фото и текст</h2>
-    <div class="row"><button id="addtext">Добавить текст</button></div>
+    <h2>Слои</h2>
     <div id="layers"></div>
-    <div class="row" style="flex-wrap:wrap"><button id="lup">Выше</button><button id="ldown">Ниже</button><button id="ldup">Копия</button><button id="ldel">Удалить</button></div>
+        <div id="props-img" hidden>
+      <div class="row"><label for="ib">Рамка</label><input id="ib" type="range" min="0" max="60" value="0"></div>
+      <div class="row"><label for="ish">Тень</label><input id="ish" type="checkbox" checked></div>
+    </div>
+    <p class="hint">Тяните объект, чтобы переместить. Точка в углу меняет размер, кружок сверху поворачивает. Клавиша Delete удаляет. Фото из списка можно перетащить на холст.</p>
+  </section>
+  <section id="sec-text">
+    <h2>Текст</h2>
+    <div class="row"><button id="addtext">Добавить текст</button></div>
+    <div class="row" style="flex-wrap:wrap"><button id="lup" class="fo" hidden>Выше</button><button id="ldown" class="fo" hidden>Ниже</button><button id="ldup">Копия</button><button id="ldel">Удалить</button></div>
     <div id="props-text" hidden>
       <textarea id="ttext" rows="3" placeholder="Введите текст"></textarea>
       <div class="row"><label for="tfont">Шрифт</label><select id="tfont"></select></div>
       <div class="row"><label for="tsize">Размер</label><input id="tsize" type="range" min="16" max="400" value="120"></div>
       <div class="row"><label for="tcolor">Цвет</label><input id="tcolor" type="color" value="#222222"><button id="tb"><b>Ж</b></button><button id="ti"><i>К</i></button></div>
     </div>
-    <div id="props-img" hidden>
-      <div class="row"><label for="ib">Рамка</label><input id="ib" type="range" min="0" max="60" value="0"></div>
-      <div class="row"><label for="ish">Тень</label><input id="ish" type="checkbox" checked></div>
-    </div>
-    <p class="hint">Тяните объект, чтобы переместить. Точка в углу меняет размер, кружок сверху поворачивает. Клавиша Delete удаляет. Фото из списка можно перетащить на холст.</p>
+    <p class="hint">Текст лежит поверх коллажа: тяните его, точка в углу меняет размер, кружок сверху поворачивает.</p>
   </section>
   <section id="sec-layouts">
     <h2>Шаблон</h2>
@@ -193,6 +197,7 @@ function draw(exp){
       ctx.save();ctx.strokeStyle='#5b8cff';ctx.lineWidth=6;rr({x:r.x+3,y:r.y+3,w:r.w-6,h:r.h-6},S.rad);ctx.stroke();ctx.restore();
     }
   });
+  drawFree(exp,true);
   const c=S.cells[S.sel];$('#zoom').value=c?c.z:1;$('#zoom').disabled=!c;
   if(!exp)updInfo();
 }
@@ -211,12 +216,13 @@ const mk=img=>({img,z:1,ox:0,oy:0});
 let drag=null;
 cv.addEventListener('pointerdown',e=>{
   if(S.mode==='free')return freeDown(e);
+  if(textDown(e))return;
   const i=hit(e);if(i<0)return;
   S.sel=i;drag={i,x:e.clientX,y:e.clientY,swap:e.shiftKey};
   cv.setPointerCapture(e.pointerId);draw();
 });
 cv.addEventListener('pointermove',e=>{
-  if(S.mode==='free')return freeMove(e);
+  if(S.mode==='free'||(drag&&drag.l))return freeMove(e);
   if(!drag||drag.swap)return;
   const c=S.cells[drag.i];if(!c)return;
   const k=cv.width/cv.getBoundingClientRect().width;
@@ -224,7 +230,7 @@ cv.addEventListener('pointermove',e=>{
   drag.x=e.clientX;drag.y=e.clientY;draw();
 });
 cv.addEventListener('pointerup',e=>{
-  if(S.mode==='free'){drag=null;return}
+  if(S.mode==='free'||(drag&&drag.l)){drag=null;return}
   if(drag&&drag.swap){
     const j=hit(e);
     if(j>=0&&j!==drag.i){[S.cells[drag.i],S.cells[j]]=[S.cells[j],S.cells[drag.i]];S.sel=j}
@@ -371,18 +377,20 @@ function hpos(l){
   const g=(a,d)=>[l.x+a*c-d*s,l.y+a*s+d*c];
   return{sc:g(w/2+b,h/2+b),ro:g(0,-h/2-b-60)};
 }
-function hitLayer(px,py){
+function hitLayer(px,py,only){
   for(let i=S.layers.length-1;i>=0;i--){
+    if(only&&S.layers[i].t!=='x')continue;
     const l=S.layers[i],[w,h]=dim(l),b=l.b||0,c=Math.cos(l.r),s=Math.sin(l.r),dx=px-l.x,dy=py-l.y;
     const lx=dx*c+dy*s,ly=-dx*s+dy*c;
     if(Math.abs(lx)<=w/2+b&&Math.abs(ly)<=h/2+b)return i;
   }
   return -1;
 }
-function drawFree(exp){
+function drawFree(exp,only){
   const k=W/BASE;
   ctx.save();ctx.scale(k,k);
   S.layers.forEach(l=>{
+    if(only&&l.t!=='x')return;
     const[w,h]=dim(l);
     ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.r);
     if(l.t==='i'){
@@ -397,7 +405,7 @@ function drawFree(exp){
     ctx.restore();
   });
   const l=cur();
-  if(!exp&&l){
+  if(!exp&&l&&(!only||l.t==='x')){
     const[w,h]=dim(l),b=l.b||0,hp=hpos(l);
     ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.r);
     ctx.strokeStyle='#5b8cff';ctx.fillStyle='#5b8cff';ctx.lineWidth=3;
@@ -423,6 +431,21 @@ function freeDown(e){
   const i=hitLayer(px,py);S.ls=i;syncFree();
   if(i>=0){const l=S.layers[i];drag={m:'mv',l,px,py,x:l.x,y:l.y};cv.setPointerCapture(e.pointerId)}
   draw();
+}
+function textDown(e){
+  const[px,py]=pos(e),L=cur();
+  if(L&&L.t==='x'){
+    const h=hpos(L);
+    if(Math.hypot(px-h.sc[0],py-h.sc[1])<32){drag={m:'sc',l:L,d0:Math.hypot(px-L.x,py-L.y)||1,w:L.w,h:L.h,size:L.size};cv.setPointerCapture(e.pointerId);return true}
+    if(Math.hypot(px-h.ro[0],py-h.ro[1])<32){drag={m:'ro',l:L};cv.setPointerCapture(e.pointerId);return true}
+  }
+  const i=hitLayer(px,py,true);
+  if(i>=0){
+    const l=S.layers[i];S.ls=i;syncFree();
+    drag={m:'mv',l,px,py,x:l.x,y:l.y};cv.setPointerCapture(e.pointerId);draw();return true;
+  }
+  if(L){S.ls=-1;syncFree()}
+  return false;
 }
 function freeMove(e){
   if(!drag)return;
@@ -458,6 +481,8 @@ function setMode(m){
   S.mode=m;const f=m==='free';
   ['#sec-layouts','#sec-cell','#rowgap','#rowrad'].forEach(q=>$(q).hidden=f);
   $('#sec-free').hidden=!f;
+  document.querySelectorAll('.fo').forEach(x=>x.hidden=!f);
+  if(!f&&cur()&&cur().t==='i')S.ls=-1;
   $('#mgrid').classList.toggle('on',!f);$('#mfree').classList.toggle('on',f);
   syncFree();draw();
 }
@@ -480,7 +505,7 @@ $('#lup').onclick=()=>{const i=S.ls,a=S.layers;if(i>=0&&i<a.length-1){[a[i],a[i+
 $('#ldown').onclick=()=>{const i=S.ls,a=S.layers;if(i>0){[a[i],a[i-1]]=[a[i-1],a[i]];S.ls=i-1;syncFree();draw()}};
 $('#ldup').onclick=()=>{const l=cur();if(l){S.layers.push({...l,x:l.x+40,y:l.y+40});S.ls=S.layers.length-1;syncFree();draw()}};
 $('#ldel').onclick=delLayer;
-addEventListener('keydown',e=>{if(S.mode==='free'&&e.key==='Delete'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))delLayer()});
+addEventListener('keydown',e=>{if(e.key==='Delete'&&cur()&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))delLayer()});
 /* кнопка «Поблагодарить автора» */
 (()=>{
   const A=(typeof AUTHOR!=='undefined'?AUTHOR:{}),dlg=$('#dlg');
