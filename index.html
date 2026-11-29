@@ -2,6 +2,16 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<!-- ===== НАСТРОЙКИ АВТОРА: меняйте только то, что внутри кавычек ===== -->
+<script>
+const AUTHOR={
+  buttonText:'Подякувати автору',          // надпись на кнопке вверху страницы
+  title:'Дякую, що користуєтесь',          // заголовок окна
+  text:'Буду вдячний любому донату! Сергій М', // текст в окне (Enter = новая строка: используйте \n)
+  url:'https://send.monobank.ua/jar/3vu3tgbVep'                                      // ссылка, например 'https://t.me/ваш_ник'. Если указана, в окне появится кнопка «Перейти»
+};
+</script>
+<!-- ================================================================= -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Редактор коллажей</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -38,6 +48,11 @@ canvas{display:block;box-shadow:0 8px 40px #0008;touch-action:none;cursor:grab}
 #tray img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid var(--line)}
 select{font:inherit;color:var(--tx);background:#262d3c;border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
 [hidden]{display:none!important}
+dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:12px;padding:20px;max-width:420px;width:calc(100% - 32px)}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 10px;font-size:17px}
+#dtext{white-space:pre-wrap;word-break:break-word;margin-bottom:16px}
+#dtext a,.lnk{color:#8fb0ff}
 button.on{border-color:var(--ac);background:#2a3556}
 textarea{width:100%;font:inherit;color:var(--tx);background:#262d3c;border:1px solid var(--line);border-radius:8px;padding:7px 10px;resize:vertical;margin-bottom:8px}
 .hint{color:var(--mut);font-size:12px;margin:8px 0 0}
@@ -47,9 +62,11 @@ textarea{width:100%;font:inherit;color:var(--tx);background:#262d3c;border:1px s
 <body>
 <header>
   <h1>Редактор коллажей</h1>
+  <button id="thanks"></button>
   <button id="png" class="pri">Скачать PNG</button>
   <button id="jpg">Скачать JPG</button>
 </header>
+<dialog id="dlg"><h2 id="dtitle"></h2><div id="dtext"></div><div class="row" style="margin:0;justify-content:flex-end"><a id="dgo" class="btn pri" target="_blank" rel="noopener" style="text-decoration:none">Перейти</a><button id="dclose">Закрыть</button></div></dialog>
 <div id="app">
 <aside>
   <section><div class="row" id="modes"><button id="mgrid" class="on">Сетка</button><button id="mfree">Свободно (внахлёст)</button></div></section>
@@ -464,6 +481,21 @@ $('#ldown').onclick=()=>{const i=S.ls,a=S.layers;if(i>0){[a[i],a[i-1]]=[a[i-1],a
 $('#ldup').onclick=()=>{const l=cur();if(l){S.layers.push({...l,x:l.x+40,y:l.y+40});S.ls=S.layers.length-1;syncFree();draw()}};
 $('#ldel').onclick=delLayer;
 addEventListener('keydown',e=>{if(S.mode==='free'&&e.key==='Delete'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))delLayer()});
+/* кнопка «Поблагодарить автора» */
+(()=>{
+  const A=(typeof AUTHOR!=='undefined'?AUTHOR:{}),dlg=$('#dlg');
+  const b=$('#thanks');b.textContent='♥ '+(A.buttonText||'Поблагодарить автора');
+  $('#dtitle').textContent=A.title||'';
+  const box=$('#dtext');
+  String(A.text||'').split(/(https?:\/\/[^\s]+)/g).forEach((part,i)=>{
+    if(i%2){const a=document.createElement('a');a.href=part;a.textContent=part;a.target='_blank';a.rel='noopener';box.appendChild(a)}
+    else box.appendChild(document.createTextNode(part));
+  });
+  const go=$('#dgo');go.hidden=!A.url;if(A.url)go.href=A.url;
+  b.onclick=()=>{if(!A.text&&A.url)window.open(A.url,'_blank','noopener');else dlg.showModal()};
+  $('#dclose').onclick=()=>dlg.close();
+  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+})();
 addEventListener('resize',fit);
 
 syncCells();buildLayouts();buildRatios();fit();draw();
