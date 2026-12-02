@@ -7,7 +7,7 @@
 const AUTHOR={
   buttonText:'Подякувати автору',          // надпись на кнопке вверху страницы
   title:'Дякую, що користуєтесь!',          // заголовок окна
-  text:'уду вдячний любому донату! Сергій М', // текст в окне (Enter = новая строка: используйте \n)
+  text:'Буду вдячний любому донату! Сергій М', // текст в окне (Enter = новая строка: используйте \n)
   url:'https://send.monobank.ua/jar/3vu3tgbVep'                                      // ссылка, например 'https://t.me/ваш_ник'. Если указана, в окне появится кнопка «Перейти»
 };
 </script>
@@ -144,7 +144,8 @@ input[type=number]{font:inherit;color:var(--tx);background:#262d3c;border:1px so
   <section id="sec-scale">
     <h2>Масштаб фото и текста</h2>
     <div class="row"><label style="width:auto;color:var(--tx)"><input type="checkbox" id="anchorc"> Увеличивать от центра</label></div>
-    <p class="hint">Обычно слой растёт от левого верхнего угла: этот угол остаётся на месте. Это работает для колеса мыши, ползунка и угловой точки.</p>
+    <div class="row"><label style="width:auto;color:var(--tx)"><input type="checkbox" id="stretch"> Не соблюдать пропорции фото</label></div>
+    <p class="hint">Обычно слой растёт от левого верхнего угла: этот угол остаётся на месте. Это работает для колеса мыши, ползунка и угловой точки. Если включить «Не соблюдать пропорции», у выбранного фото в свободном режиме появятся белые точки на серединах сторон: тяните их, чтобы растянуть или сжать фото только вверх-вниз или влево-вправо. Угловая точка по-прежнему меняет размер пропорционально.</p>
   </section>
   <section id="sec-guides">
     <h2>Направляющие</h2>
@@ -203,7 +204,7 @@ const GUIDES={'22×22':{fold:2563,m:47.3},'22×29':{fold:2563,m:47.2}};
 const RATIOS=[[1,'1:1'],[4/3,'4:3'],[3/4,'3:4'],[16/9,'16:9'],[9/16,'9:16']];
 let W=1600;const BASE=1600,$=s=>document.querySelector(s);
 const cv=$('#cv'),ctx=cv.getContext('2d');
-const S={layout:2,gap:12,rad:0,bg:'#ffffff',ratio:1,paper:null,showGuides:true,custom:[],guides:[],edit:false,snap:true,n:0,snapLines:[],vz:1,space:false,alt:false,mirror:false,cut:true,anchorC:false,bgImg:null,mode:'grid',layers:[],ls:-1,sel:0,cells:[],imgs:[]};
+const S={layout:2,gap:12,rad:0,bg:'#ffffff',ratio:1,paper:null,showGuides:true,custom:[],guides:[],edit:false,snap:true,n:0,snapLines:[],vz:1,space:false,alt:false,mirror:false,cut:true,anchorC:false,stretch:false,bgImg:null,mode:'grid',layers:[],ls:-1,sel:0,cells:[],imgs:[]};
 
 const LAY=()=>S.layout===-1?S.custom:L[S.layout];
 function rects(){
@@ -424,7 +425,7 @@ $('#reset').onclick=()=>{const c=S.cells[S.sel];if(c){c.z=1;c.ox=c.oy=0;draw()}}
 
 function autoW(){
   let k=1;
-  if(S.mode==='free')S.layers.forEach(l=>{if(l.t==='i')k=Math.max(k,srcOf(l)[2]/l.w)});else rects().forEach((r,i)=>{const c=S.cells[i];if(c){k=Math.max(k,1/(Math.max(r.w/srcOf(c)[2],r.h/srcOf(c)[3])*c.z))}});
+  if(S.mode==='free')S.layers.forEach(l=>{if(l.t==='i')k=Math.max(k,srcOf(l)[2]/l.w,srcOf(l)[3]/l.h)});else rects().forEach((r,i)=>{const c=S.cells[i];if(c){k=Math.max(k,1/(Math.max(r.w/srcOf(c)[2],r.h/srcOf(c)[3])*c.z))}});
   if(S.bgImg)k=Math.max(k,1/Math.max(BASE/S.bgImg.naturalWidth,BASE/S.ratio/S.bgImg.naturalHeight));
   return Math.round(BASE*k);
 }
@@ -506,7 +507,12 @@ function drawFree(exp,only){
     ctx.strokeStyle='#5b8cff';ctx.fillStyle='#5b8cff';ctx.lineWidth=3;
     ctx.strokeRect(-w/2-b,-h/2-b,w+2*b,h+2*b);
     ctx.beginPath();ctx.moveTo(0,-h/2-b);ctx.lineTo(0,-h/2-b-60);ctx.stroke();
+    if(S.stretch&&l.t==='i'){
+      const q=15*cv.width/cv.getBoundingClientRect().width;ctx.fillStyle='#fff';
+      [[w/2+b,0],[-w/2-b,0],[0,h/2+b],[0,-h/2-b]].forEach(p=>{ctx.fillRect(p[0]-q/2,p[1]-q/2,q,q);ctx.strokeRect(p[0]-q/2,p[1]-q/2,q,q)});
+    }
     ctx.restore();
+    ctx.fillStyle='#5b8cff';
     [hp.sc,hp.ro].forEach(p=>{ctx.beginPath();ctx.arc(p[0],p[1],14,0,7);ctx.fill();ctx.strokeStyle='#fff';ctx.stroke()});
   }
   ctx.restore();
@@ -516,12 +522,24 @@ function addImgLayer(img,x,y){
   S.layers.push({t:'i',img,w:img.naturalWidth*sc,h:img.naturalHeight*sc,x:x??BASE/2+(n%5-2)*40,y:y??H/2+(n%5-2)*40,r:0,b:0,sh:true});
   S.ls=S.layers.length-1;syncFree();draw();
 }
+function edgeHit(L,px,py){
+  const b=L.b||0,c=Math.cos(L.r),s=Math.sin(L.r),r=26*(cv.width/cv.getBoundingClientRect().width);
+  for(const[e,a,d]of[['e',L.w/2+b,0],['w',-L.w/2-b,0],['s',0,L.h/2+b],['n',0,-L.h/2-b]]){
+    const x=L.x+a*c-d*s,y=L.y+a*s+d*c;
+    if(Math.hypot(px-x,py-y)<r)return{e,c,s};
+  }
+  return null;
+}
 function freeDown(e){
   const[px,py]=pos(e),L=cur();
   if(L){
     const h=hpos(L);
     if(Math.hypot(px-h.sc[0],py-h.sc[1])<32){drag=scDrag(L,px,py);cv.setPointerCapture(e.pointerId);return}
     if(Math.hypot(px-h.ro[0],py-h.ro[1])<32){drag={m:'ro',l:L};cv.setPointerCapture(e.pointerId);return}
+    if(S.stretch&&L.t==='i'){
+      const ed=edgeHit(L,px,py);
+      if(ed){drag={m:'ed',l:L,e:ed.e,c:ed.c,s:ed.s,x0:L.x,y0:L.y,w0:L.w,h0:L.h};cv.setPointerCapture(e.pointerId);return}
+    }
   }
   const i=(L&&!(e.ctrlKey||e.metaKey)&&inLayer(L,px,py))?S.ls:hitLayer(px,py);S.ls=i;syncFree();
   if(i>=0){const l=S.layers[i];drag={m:'mv',l,px,py,x:l.x,y:l.y};cv.setPointerCapture(e.pointerId)}
@@ -552,6 +570,18 @@ function freeMove(e){
     if(L.t==='i'){L.w=drag.w*f;L.h=drag.h*f}else{L.size=Math.max(8,drag.size*f);$('#tsize').value=Math.min(800,L.size)}
     if(!S.anchorC){const q=tl(L);L.x+=drag.ref[0]-q[0];L.y+=drag.ref[1]-q[1]}
     if(L.t==='i')$('#izoom').value=Math.min(300,L.w/BASE*100);
+  }else if(drag.m==='ed'){
+    const c=drag.c,s=drag.s,dx=px-drag.x0,dy=py-drag.y0,u=dx*c+dy*s,v=-dx*s+dy*c,b=L.b||0,min=20;
+    let du=0,dv=0;
+    if(drag.e==='e'||drag.e==='w'){
+      const nw=Math.max(min,drag.e==='e'?u+drag.w0/2-b:drag.w0/2-b-u);
+      du=(drag.e==='e'?1:-1)*(nw-drag.w0)/2;L.w=nw;
+    }else{
+      const nh=Math.max(min,drag.e==='s'?v+drag.h0/2-b:drag.h0/2-b-v);
+      dv=(drag.e==='s'?1:-1)*(nh-drag.h0)/2;L.h=nh;
+    }
+    L.x=drag.x0+du*c-dv*s;L.y=drag.y0+du*s+dv*c;
+    $('#izoom').value=Math.min(300,L.w/BASE*100);
   }else{let a=Math.atan2(py-L.y,px-L.x)+Math.PI/2;const q=Math.PI/4,n=Math.round(a/q)*q;if(S.snap&&!S.alt&&Math.abs(a-n)<.07)a=n;L.r=a}
   draw();
 }
@@ -756,6 +786,7 @@ $('#fadd').onclick=()=>{if(S.mirror)return;S.custom.push([.25,.25,.5,.5]);S.sel=
 $('#fdel').onclick=delFrame;
 $('#fedit').onchange=e=>{S.edit=e.target.checked;draw()};
 $('#anchorc').onchange=e=>{S.anchorC=e.target.checked};
+$('#stretch').onchange=e=>{S.stretch=e.target.checked;draw()};
 $('#gsnap').onchange=e=>{S.snap=e.target.checked};
 $('#gadd').onclick=()=>{
   const v=parseFloat($('#gpos').value);if(isNaN(v))return;
