@@ -141,6 +141,11 @@ input[type=number]{font:inherit;color:var(--tx);background:#262d3c;border:1px so
     </div>
     <p class="hint">Лист 150×100 мм режется пополам на две карточки 75×100 мм. Серая область — место для фото, всё снаружи остаётся белым фоном. По горизонтали рамка всегда строго по центру половинки. Угловые точки меняют размер, оранжевая точка на верхней границе двигает рамку вверх и вниз, то же делают кнопки ▲▼ (Shift — шаг 5 мм) и число Y в блоке «Рамки». Вторая половинка повторяет всё. Фото внутри рамки двигайте мышью, масштаб меняют колесо и ползунок. Чтобы двигать рамки свободно, снимите галочку.</p>
   </section>
+  <section id="sec-scale">
+    <h2>Масштаб фото и текста</h2>
+    <div class="row"><label style="width:auto;color:var(--tx)"><input type="checkbox" id="anchorc"> Увеличивать от центра</label></div>
+    <p class="hint">Обычно слой растёт от левого верхнего угла: этот угол остаётся на месте. Это работает для колеса мыши, ползунка и угловой точки.</p>
+  </section>
   <section id="sec-guides">
     <h2>Направляющие</h2>
     <div class="row"><input id="gpos" type="number" step="0.1" placeholder="позиция, px"><select id="gdir" style="width:auto"><option value="v">верт.</option><option value="h">гориз.</option></select><button id="gadd">＋</button></div>
@@ -198,7 +203,7 @@ const GUIDES={'22×22':{fold:2563,m:47.3},'22×29':{fold:2563,m:47.2}};
 const RATIOS=[[1,'1:1'],[4/3,'4:3'],[3/4,'3:4'],[16/9,'16:9'],[9/16,'9:16']];
 let W=1600;const BASE=1600,$=s=>document.querySelector(s);
 const cv=$('#cv'),ctx=cv.getContext('2d');
-const S={layout:2,gap:12,rad:0,bg:'#ffffff',ratio:1,paper:null,showGuides:true,custom:[],guides:[],edit:false,snap:true,n:0,snapLines:[],vz:1,space:false,alt:false,mirror:false,cut:true,bgImg:null,mode:'grid',layers:[],ls:-1,sel:0,cells:[],imgs:[]};
+const S={layout:2,gap:12,rad:0,bg:'#ffffff',ratio:1,paper:null,showGuides:true,custom:[],guides:[],edit:false,snap:true,n:0,snapLines:[],vz:1,space:false,alt:false,mirror:false,cut:true,anchorC:false,bgImg:null,mode:'grid',layers:[],ls:-1,sel:0,cells:[],imgs:[]};
 
 const LAY=()=>S.layout===-1?S.custom:L[S.layout];
 function rects(){
@@ -515,7 +520,7 @@ function freeDown(e){
   const[px,py]=pos(e),L=cur();
   if(L){
     const h=hpos(L);
-    if(Math.hypot(px-h.sc[0],py-h.sc[1])<32){drag={m:'sc',l:L,d0:Math.hypot(px-L.x,py-L.y)||1,w:L.w,h:L.h,size:L.size};cv.setPointerCapture(e.pointerId);return}
+    if(Math.hypot(px-h.sc[0],py-h.sc[1])<32){drag=scDrag(L,px,py);cv.setPointerCapture(e.pointerId);return}
     if(Math.hypot(px-h.ro[0],py-h.ro[1])<32){drag={m:'ro',l:L};cv.setPointerCapture(e.pointerId);return}
   }
   const i=(L&&!(e.ctrlKey||e.metaKey)&&inLayer(L,px,py))?S.ls:hitLayer(px,py);S.ls=i;syncFree();
@@ -526,7 +531,7 @@ function textDown(e){
   const[px,py]=pos(e),L=cur();
   if(L&&L.t==='x'){
     const h=hpos(L);
-    if(Math.hypot(px-h.sc[0],py-h.sc[1])<32){drag={m:'sc',l:L,d0:Math.hypot(px-L.x,py-L.y)||1,w:L.w,h:L.h,size:L.size};cv.setPointerCapture(e.pointerId);return true}
+    if(Math.hypot(px-h.sc[0],py-h.sc[1])<32){drag=scDrag(L,px,py);cv.setPointerCapture(e.pointerId);return true}
     if(Math.hypot(px-h.ro[0],py-h.ro[1])<32){drag={m:'ro',l:L};cv.setPointerCapture(e.pointerId);return true}
   }
   const i=(L&&L.t==='x'&&!(e.ctrlKey||e.metaKey)&&inLayer(L,px,py))?S.ls:hitLayer(px,py,true);
@@ -543,8 +548,9 @@ function freeMove(e){
   S.alt=e.altKey;
   if(drag.m==='mv'){L.x=drag.x+px-drag.px;L.y=drag.y+py-drag.py;if(S.snap&&!S.alt)snapLayer(L);else S.snapLines=[]}
   else if(drag.m==='sc'){
-    const f=Math.max(.05,Math.hypot(px-L.x,py-L.y)/drag.d0);
+    const f=Math.max(.05,Math.hypot(px-drag.ref[0],py-drag.ref[1])/drag.d0);
     if(L.t==='i'){L.w=drag.w*f;L.h=drag.h*f}else{L.size=Math.max(8,drag.size*f);$('#tsize').value=Math.min(800,L.size)}
+    if(!S.anchorC){const q=tl(L);L.x+=drag.ref[0]-q[0];L.y+=drag.ref[1]-q[1]}
     if(L.t==='i')$('#izoom').value=Math.min(300,L.w/BASE*100);
   }else{let a=Math.atan2(py-L.y,px-L.x)+Math.PI/2;const q=Math.PI/4,n=Math.round(a/q)*q;if(S.snap&&!S.alt&&Math.abs(a-n)<.07)a=n;L.r=a}
   draw();
@@ -587,7 +593,7 @@ $('#addtext').onclick=()=>{
 };
 $('#ttext').oninput=e=>{const l=cur();if(l&&l.t==='x'){l.text=e.target.value;syncFree();draw()}};
 $('#tfont').onchange=e=>{const l=cur();if(l&&l.t==='x'){l.font=e.target.value;loadFont(l);draw()}};
-$('#tsize').oninput=e=>{const l=cur();if(l&&l.t==='x'){l.size=+e.target.value;draw()}};
+$('#tsize').oninput=e=>{const l=cur();if(l&&l.t==='x'){keepAnchor(l,()=>{l.size=+e.target.value});draw()}};
 $('#tcolor').oninput=e=>{const l=cur();if(l&&l.t==='x'){l.c=e.target.value;draw()}};
 $('#tb').onclick=()=>{const l=cur();if(l&&l.t==='x'){l.bo=!l.bo;loadFont(l);syncFree();draw()}};
 $('#ti').onclick=()=>{const l=cur();if(l&&l.t==='x'){l.it=!l.it;loadFont(l);syncFree();draw()}};
@@ -749,6 +755,7 @@ function delFrame(){if(S.mirror)return;const i=S.sel;if(!S.custom[i])return;S.cu
 $('#fadd').onclick=()=>{if(S.mirror)return;S.custom.push([.25,.25,.5,.5]);S.sel=S.custom.length-1;S.cells[S.sel]=null;syncCells();syncFrame();draw()};
 $('#fdel').onclick=delFrame;
 $('#fedit').onchange=e=>{S.edit=e.target.checked;draw()};
+$('#anchorc').onchange=e=>{S.anchorC=e.target.checked};
 $('#gsnap').onchange=e=>{S.snap=e.target.checked};
 $('#gadd').onclick=()=>{
   const v=parseFloat($('#gpos').value);if(isNaN(v))return;
@@ -809,11 +816,24 @@ function snapLayer(L){
     if(best){if(d==='v')L.x+=best.dd;else L.y+=best.dd;S.snapLines.push({d,v:best.t})}
   }
 }
-function scaleLayer(L,f){
-  if(L.t==='i'){const nw=Math.max(BASE*.03,Math.min(BASE*6,L.w*f)),g=nw/L.w;L.w*=g;L.h*=g;$('#izoom').value=Math.min(300,L.w/BASE*100)}
-  else{L.size=Math.max(8,Math.min(800,L.size*f));$('#tsize').value=Math.min(800,L.size)}
+/* левый верхний угол слоя в координатах холста (фиксированная точка при масштабировании) */
+function tl(l){const[w,h]=dim(l),b=l.b||0,c=Math.cos(l.r),s=Math.sin(l.r),a=-w/2-b,d=-h/2-b;return[l.x+a*c-d*s,l.y+a*s+d*c]}
+function keepAnchor(L,fn){
+  if(S.anchorC){fn();return}
+  const p=tl(L);fn();const q=tl(L);L.x+=p[0]-q[0];L.y+=p[1]-q[1];
 }
-$('#izoom').oninput=e=>{const l=cur();if(l&&l.t==='i'){const nw=+e.target.value/100*BASE,g=nw/l.w;l.w*=g;l.h*=g;draw()}};
+function scDrag(L,px,py){
+  const ref=S.anchorC?[L.x,L.y]:tl(L);
+  return{m:'sc',l:L,ref,d0:Math.hypot(px-ref[0],py-ref[1])||1,w:L.w,h:L.h,size:L.size};
+}
+function scaleLayer(L,f){
+  keepAnchor(L,()=>{
+    if(L.t==='i'){const nw=Math.max(BASE*.03,Math.min(BASE*6,L.w*f)),g=nw/L.w;L.w*=g;L.h*=g}
+    else L.size=Math.max(8,Math.min(800,L.size*f));
+  });
+  if(L.t==='i')$('#izoom').value=Math.min(300,L.w/BASE*100);else $('#tsize').value=Math.min(800,L.size);
+}
+$('#izoom').oninput=e=>{const l=cur();if(l&&l.t==='i'){const nw=+e.target.value/100*BASE,g=nw/l.w;keepAnchor(l,()=>{l.w*=g;l.h*=g});draw()}};
 /* масштаб всего вида */
 function setView(z,cx,cy){
   z=Math.max(.25,Math.min(4,z));
