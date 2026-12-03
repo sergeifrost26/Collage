@@ -2,12 +2,41 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<!-- ===== ДВЕ КНОПКИ-ССЫЛКИ ВВЕРХУ СТРАНИЦЫ: меняйте только то, что внутри кавычек ===== -->
+<script>
+const BUTTONS={
+  // ---------- СИНЯЯ кнопка ----------
+  blue:{
+    text:'Шаблон',   // надпись на кнопке
+    url:'https://drive.google.com/drive/folders/1CNXDT_yPMtZpvkg5rEpLRJPIpjIs-HPx?usp=sharing',                // ссылка, например 'https://t.me/ваш_ник'. Если пусто, кнопка не показывается
+    note:'тицяй'                // пара слов под кнопкой (можно оставить пустым)
+  },
+  // ---------- КРАСНАЯ кнопка ----------
+  red:{
+    text:'Красная кнопка', // надпись на кнопке
+    url:'',                // ссылка. Если пусто, кнопка не показывается
+    note:''                // пара слов под кнопкой (можно оставить пустым)
+  }
+};
+</script>
+<!-- ================================================================= -->
+<!-- ===== ОКНО «ОТПРАВИТЬ КОПИЮ МАСТЕРУ» после скачивания (ссылка Dropbox «Запрос файлов») ===== -->
+<script>
+const SEND={
+  url:'https://www.dropbox.com/request/3vmf52jroa6foyq14srd',                                          // вставьте сюда ссылку из Dropbox (Запрос файлов). Если пусто, окно не показывается
+  title:'Файл сохранён на вашем устройстве',       // заголовок окна
+  text:'Хотите отправить копию мастеру? Нажмите кнопку, выберите только что скачанный файл и нажмите «Загрузить».', // пояснение для посетителя
+  button:'Отправить копию',                        // надпись на кнопке
+  later:'Не сейчас'                                // надпись на кнопке отказа
+};
+</script>
+<!-- ================================================================= -->
 <!-- ===== НАСТРОЙКИ АВТОРА: меняйте только то, что внутри кавычек ===== -->
 <script>
 const AUTHOR={
   buttonText:'Подякувати автору',          // надпись на кнопке вверху страницы
   title:'Дякую, що користуєтесь!',          // заголовок окна
-  text:'Буду вдячний любому донату! Сергій М', // текст в окне (Enter = новая строка: используйте \n)
+  text:'уду вдячний любому донату! Сергій М', // текст в окне (Enter = новая строка: используйте \n)
   url:'https://send.monobank.ua/jar/3vu3tgbVep'                                      // ссылка, например 'https://t.me/ваш_ник'. Если указана, в окне появится кнопка «Перейти»
 };
 </script>
@@ -59,6 +88,13 @@ input[type=number]{font:inherit;color:var(--tx);background:#262d3c;border:1px so
 .nf{display:flex;align-items:center;gap:6px;color:var(--mut)}
 .hl{}
 #logo{height:38px;width:auto;background:#fff;border-radius:8px;padding:4px 12px}
+.cta{display:flex;gap:14px;align-items:flex-start}
+.ctab{display:flex;flex-direction:column;align-items:center;gap:3px;max-width:190px}
+.cbtn{display:inline-block;padding:7px 14px;border-radius:8px;color:#fff;text-decoration:none;font-weight:600;font-size:13px;white-space:nowrap;border:1px solid transparent}
+.cbtn:hover{filter:brightness(1.12)}
+.cblue{background:#1e6fe0}
+.cred{background:#d93636}
+.ctab small{font-size:11px;line-height:1.25;color:var(--mut);text-align:center}
 .vzl{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px}
 .vzl input{width:120px;accent-color:var(--ac)}
 #cropdlg{max-width:min(780px,calc(100% - 32px))}
@@ -69,6 +105,10 @@ input[type=number]{font:inherit;color:var(--tx);background:#262d3c;border:1px so
 <body>
 <header>
   <img id="logo" alt="Логотип" hidden>
+  <div class="cta" id="cta" hidden>
+    <div class="ctab" id="cta-blue" hidden><a class="cbtn cblue" target="_blank" rel="noopener"></a><small></small></div>
+    <div class="ctab" id="cta-red" hidden><a class="cbtn cred" target="_blank" rel="noopener"></a><small></small></div>
+  </div>
   <h1>Редактор коллажей</h1>
   <label class="vzl">Вид <input id="vz" type="range" min="25" max="400" step="5" value="100"><span id="vzv">100%</span><button id="vzfit">По окну</button></label>
   <button id="thanks"></button>
@@ -80,6 +120,8 @@ input[type=number]{font:inherit;color:var(--tx);background:#262d3c;border:1px so
 <canvas id="cc" style="display:block;max-width:100%;margin:0 auto 10px;touch-action:none;cursor:crosshair;box-shadow:none"></canvas>
 <p class="hint" style="margin-top:0">Тяните углы рамки или саму рамку. Всё, что снаружи, будет обрезано.</p>
 <div class="row" style="margin:0;justify-content:flex-end"><button id="cropreset">Сбросить</button><button id="cropcancel">Отмена</button><button id="cropok" class="pri">Применить</button></div></dialog>
+<dialog id="senddlg"><h2 id="sendtitle"></h2><div id="sendtext" style="white-space:pre-wrap;margin-bottom:16px"></div>
+<div class="row" style="margin:0;justify-content:flex-end"><button id="sendlater"></button><a id="sendgo" class="btn pri" target="_blank" rel="noopener" style="text-decoration:none"></a></div></dialog>
 <div id="app">
 <aside>
   <section><div class="row" id="modes"><button id="mgrid" class="on">Сетка</button><button id="mfree">Свободно (внахлёст)</button></div></section>
@@ -443,7 +485,7 @@ function save(type){
   W=w;draw(true);
   cv.toBlob(b=>{
     W=old;S.cells.forEach(c=>{if(c){c.ox/=k;c.oy/=k}});
-    if(b){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='collage-'+(++S.n)+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+    if(b){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='collage-'+(++S.n)+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);showSend()}
     else alert('Не удалось сохранить: размер слишком большой для браузера. Выберите размер поменьше.');
     draw();
   },type,.98);
@@ -968,6 +1010,29 @@ $('#pcopy').onclick=()=>{const i=S.sel<0?0:S.sel,c=S.cells[i];if(!c)return;S.cel
   const next=()=>{if(i>=names.length)return;const t=new Image();t.onload=()=>{el.src=names[i-1];el.hidden=false};t.onerror=next;t.src=names[i++]};
   next();
 })();
+/* две кнопки-ссылки (настройки в самом начале файла, блок BUTTONS) */
+(()=>{
+  const B=(typeof BUTTONS!=='undefined'?BUTTONS:{});let any=false;
+  [['blue','#cta-blue'],['red','#cta-red']].forEach(([key,sel])=>{
+    const c=B[key],el=$(sel);
+    if(!c||!c.url||!c.text)return;
+    const a=el.querySelector('a'),n=el.querySelector('small');
+    a.textContent=c.text;a.href=c.url;n.textContent=c.note||'';n.hidden=!c.note;
+    el.hidden=false;any=true;
+  });
+  $('#cta').hidden=!any;
+})();
+/* окно «Отправить копию мастеру» (настройки в начале файла, блок SEND) */
+function showSend(){
+  if(typeof SEND==='undefined'||!SEND.url)return;
+  $('#sendtitle').textContent=SEND.title||'';$('#sendtext').textContent=SEND.text||'';
+  const go=$('#sendgo');go.href=SEND.url;go.textContent=SEND.button||'Отправить копию';
+  $('#sendlater').textContent=SEND.later||'Не сейчас';
+  $('#senddlg').showModal();
+}
+$('#sendlater').onclick=()=>$('#senddlg').close();
+$('#sendgo').addEventListener('click',()=>setTimeout(()=>$('#senddlg').close(),300));
+$('#senddlg').addEventListener('click',e=>{if(e.target===$('#senddlg'))$('#senddlg').close()});
 addEventListener('resize',fit);
 
 syncCells();buildLayouts();buildRatios();fit();draw();
