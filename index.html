@@ -2,6 +2,18 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<!-- ===== ШАБЛОНЫ-РАМКИ: положите PNG рядом с index.html и назовите template1.png, template2.png, template3.png ... ===== -->
+<script>
+const TEMPLATES={
+  // Шаблон должен быть PNG с ПРОЗРАЧНЫМ окном, куда вставляется фото. Нумерация подряд, без пропусков.
+  start:1,    // какой шаблон открывать сразу при запуске (1 = template1.png). 0 = обычный редактор без шаблона
+  names:{     // подписи под картинками шаблонов (необязательно)
+    1:'Календарь вертикальный',
+    2:'Календарь горизонтальный'
+  }
+};
+</script>
+<!-- ================================================================= -->
 <!-- ===== ДВЕ КНОПКИ-ССЫЛКИ ВВЕРХУ СТРАНИЦЫ: меняйте только то, что внутри кавычек ===== -->
 <script>
 const BUTTONS={
@@ -95,6 +107,10 @@ input[type=number]{font:inherit;color:var(--tx);background:#262d3c;border:1px so
 .cblue{background:#1e6fe0}
 .cred{background:#d93636}
 .ctab small{font-size:11px;line-height:1.25;color:var(--mut);text-align:center}
+#tpllist{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#tpllist button{padding:4px;display:flex;flex-direction:column;gap:4px;align-items:center;font-size:11px;line-height:1.2;color:var(--tx)}
+#tpllist img{width:100%;height:84px;object-fit:contain;background:#fff;border-radius:6px}
+#tpllist .wide{grid-column:span 3;flex-direction:row;justify-content:center;padding:7px;font-size:13px}
 .vzl{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px}
 .vzl input{width:120px;accent-color:var(--ac)}
 #cropdlg{max-width:min(780px,calc(100% - 32px))}
@@ -125,6 +141,11 @@ input[type=number]{font:inherit;color:var(--tx);background:#262d3c;border:1px so
 <div id="app">
 <aside>
   <section><div class="row" id="modes"><button id="mgrid" class="on">Сетка</button><button id="mfree">Свободно (внахлёст)</button></div></section>
+  <section id="sec-tpl" hidden>
+    <h2>Шаблоны</h2>
+    <div id="tpllist"></div>
+    <p class="hint">Выберите шаблон и вставьте фото в окно. Фото сохраняется при переключении шаблонов. Шаблоны работают на сайте GitHub Pages, но не при открытии файла двойным кликом.</p>
+  </section>
   <section>
     <h2>Фото</h2>
     <label class="btn" style="display:block;text-align:center">Добавить фото
@@ -204,7 +225,7 @@ input[type=number]{font:inherit;color:var(--tx);background:#262d3c;border:1px so
   </section>
   <section>
     <h2>Размер при сохранении</h2>
-    <select id="qsize"><option value="auto">Максимум (по оригиналам фото)</option><option value="1600">1600 px</option><option value="3000">3000 px</option><option value="4000">4000 px</option><option value="print" disabled hidden>Для печати, 300 dpi</option></select>
+    <select id="qsize"><option value="auto">Максимум (по оригиналам фото)</option><option value="1600">1600 px</option><option value="3000">3000 px</option><option value="4000">4000 px</option><option value="print" disabled hidden>Для печати, 300 dpi</option><option value="tpl" disabled hidden>Размер шаблона</option></select>
     <p class="hint" id="qinfo"></p>
     <p class="hint">PNG сохраняет без потерь. JPG — с лёгким сжатием.</p>
   </section>
@@ -240,17 +261,18 @@ const L=[
  [[0,0,1/3,.5],[1/3,0,1/3,.5],[2/3,0,1/3,.5],[0,.5,1/3,.5],[1/3,.5,1/3,.5],[2/3,.5,1/3,.5]],
  (()=>{const a=[];for(let r=0;r<3;r++)for(let c=0;c<3;c++)a.push([c/3,r/3,1/3,1/3]);return a})()
 ];
-const PAPER={A4:[2480,3508],A5:[1748,2480],A6:[1240,1748],'22×22':[2693,5126],'22×29':[3402,5126],'10×15':[1181,1772]};
+const PAPER={A4:[2480,3508],A5:[1748,2480],A6:[1240,1748],'22×22':[2693,5126],'22×29':[3402,5126],'10×15':[1181,1772],'Сатин 127х178':[1500,2102]};
 // разметка из Photoshop (пиксели при 300 dpi): сгиб посередине и поля по краям
 const GUIDES={'22×22':{fold:2563,m:47.3},'22×29':{fold:2563,m:47.2}};
 const RATIOS=[[1,'1:1'],[4/3,'4:3'],[3/4,'3:4'],[16/9,'16:9'],[9/16,'9:16']];
 let W=1600;const BASE=1600,$=s=>document.querySelector(s);
 const cv=$('#cv'),ctx=cv.getContext('2d');
-const S={layout:2,gap:12,rad:0,bg:'#ffffff',ratio:1,paper:null,showGuides:true,custom:[],guides:[],edit:false,snap:true,n:0,snapLines:[],vz:1,space:false,alt:false,mirror:false,cut:true,anchorC:false,stretch:false,bgImg:null,mode:'grid',layers:[],ls:-1,sel:0,cells:[],imgs:[]};
+const S={layout:2,gap:12,rad:0,bg:'#ffffff',ratio:1,paper:null,showGuides:true,custom:[],guides:[],edit:false,snap:true,n:0,snapLines:[],vz:1,space:false,alt:false,mirror:false,cut:true,anchorC:false,stretch:false,tpl:null,bgImg:null,mode:'grid',layers:[],ls:-1,sel:0,cells:[],imgs:[]};
 
-const LAY=()=>S.layout===-1?S.custom:L[S.layout];
+const LAY=()=>S.layout===-1?S.custom:S.layout===-3?[[0,0,1,1]]:L[S.layout];
 function rects(){
   const H=W/S.ratio;
+  if(S.layout===-3&&S.tpl){const b=S.tpl.bbox;return[{x:b.x*W,y:b.y*H,w:b.w*W,h:b.h*H}]}
   if(S.layout===-1)return S.custom.map(([x,y,w,h])=>({x:x*W,y:y*H,w:w*W,h:h*H}));
   const g=S.gap*W/BASE,aw=W-g,ah=H-g;
   return LAY().map(([x,y,w,h])=>({x:g/2+x*aw+g/2,y:g/2+y*ah+g/2,w:w*aw-g,h:h*ah-g}));
@@ -278,9 +300,11 @@ function draw(exp){
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   ctx.fillStyle=S.bg;ctx.fillRect(0,0,W,H);
   if(S.bgImg){const b=S.bgImg,sc=Math.max(W/b.naturalWidth,H/b.naturalHeight),dw=b.naturalWidth*sc,dh=b.naturalHeight*sc;ctx.drawImage(b,(W-dw)/2,(H-dh)/2,dw,dh)}
-  if(S.mode==='free'){drawFree(exp);drawCut();if(!exp){drawOverlay();updInfo()}return}
+  if(S.mode==='free'){
+    if(S.layout===-3&&S.tpl){drawFree(exp,'img');drawTplOverlay();drawFree(exp,'top')}else drawFree(exp);
+    drawCut();if(!exp){drawOverlay();updInfo()}return}
   const rs=rects(),rad=S.rad*W/BASE;
-  rs.forEach((r,i)=>{
+  (S.layout===-3&&S.tpl?[]:rs).forEach((r,i)=>{
     const c=S.cells[i];
     ctx.save();rr(r,rad);ctx.clip();
     if(c){
@@ -297,6 +321,7 @@ function draw(exp){
       ctx.save();ctx.strokeStyle='#5b8cff';ctx.lineWidth=6;rr({x:r.x+3,y:r.y+3,w:r.w-6,h:r.h-6},S.rad);ctx.stroke();ctx.restore();
     }
   });
+  if(S.layout===-3&&S.tpl){drawTplPhoto(exp);drawTplOverlay()}
   drawFree(exp,true);
   drawCut();
   if(!exp)drawOverlay();
@@ -429,14 +454,14 @@ function buildLayouts(){
       wrap.appendChild(i);
     });
     b.appendChild(wrap);
-    b.onclick=()=>{S.layout=n;S.mirror=false;syncCells();buildLayouts();syncFrame();draw()};
+    b.onclick=()=>{S.layout=n;S.mirror=false;tplOff();syncCells();buildLayouts();syncFrame();draw()};
     box.appendChild(b);
   });
   const cb=document.createElement('button');cb.textContent='Свой шаблон (рамки)';cb.title='Рамки с точными координатами';
   cb.style.cssText='grid-column:span 4;aspect-ratio:auto;padding:8px';if(S.layout===-1)cb.className='on';
   cb.onclick=()=>{
     if(!S.custom.length)S.custom=(S.layout>=0?L[S.layout]:[[.1,.1,.8,.8]]).map(a=>a.slice());
-    S.layout=-1;S.edit=true;$('#fedit').checked=true;S.sel=0;syncCells();buildLayouts();syncFrame();draw();
+    S.layout=-1;tplOff();S.edit=true;$('#fedit').checked=true;S.sel=0;syncCells();buildLayouts();syncFrame();draw();
   };
   box.appendChild(cb);
 }
@@ -445,8 +470,8 @@ function buildRatios(){
   box.innerHTML='';
   const add=(t,on,fn)=>{const b=document.createElement('button');b.textContent=t;if(on)b.className='on';b.onclick=fn;box.appendChild(b)};
   const after=()=>{buildRatios();fit();draw()};
-  RATIOS.forEach(([v,t])=>add(t,!S.paper&&v===S.ratio,()=>{S.paper=null;S.mirror=false;S.ratio=v;if(q.value==='print')q.value='auto';after()}));
-  Object.entries(PAPER).forEach(([k,d])=>add(k==='10×15'?'10×15 Полароид':k,S.paper===k,()=>{S.paper=k;S.ratio=(GUIDES[k]||k==='10×15'||S.ratio>1)?d[1]/d[0]:d[0]/d[1];q.value='print';if(k==='10×15'){S.ratio=1.5;setPolaroid()}else S.mirror=false;after()}));
+  RATIOS.forEach(([v,t])=>add(t,!S.paper&&v===S.ratio,()=>{leaveTpl();S.paper=null;S.mirror=false;S.ratio=v;if(q.value==='print')q.value='auto';after()}));
+  Object.entries(PAPER).forEach(([k,d])=>add(k==='10×15'?'10×15 Полароид':k,S.paper===k,()=>{leaveTpl();S.paper=k;S.ratio=(GUIDES[k]||k==='10×15'||S.ratio>1)?d[1]/d[0]:d[0]/d[1];q.value='print';if(k==='10×15'){S.ratio=1.5;setPolaroid()}else S.mirror=false;after()}));
   o.disabled=o.hidden=!S.paper;
   $('#gwrap').hidden=!(S.paper&&GUIDES[S.paper]);
   if(S.paper)o.textContent='Для печати, 300 dpi ('+S.paper+')';
@@ -474,7 +499,8 @@ function autoW(){
 function exportW(){
   const v=$('#qsize').value;
   if(v==='print'&&S.paper){const d=PAPER[S.paper];return S.ratio<1?d[0]:d[1]}
-  let w=v==='auto'?autoW():+v;
+  if(v==='tpl'&&S.tpl&&S.layout===-3)return S.tpl.w;
+  let w=(v==='auto'||v==='tpl'||v==='print')?autoW():+v;
   const r=S.ratio,max=12000,area=60e6;
   return Math.round(Math.min(w,max*r,max,Math.sqrt(area*r)));
 }
@@ -528,7 +554,8 @@ function drawFree(exp,only){
   const k=W/BASE;
   ctx.save();ctx.scale(k,k);
   S.layers.forEach(l=>{
-    if(only&&l.t!=='x')return;
+    if((only===true||only==='top')&&l.t!=='x')return;
+    if(only==='img'&&l.t!=='i')return;
     const[w,h]=dim(l);
     ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.r);
     if(l.t==='i'){
@@ -543,7 +570,7 @@ function drawFree(exp,only){
     ctx.restore();
   });
   const l=cur();
-  if(!exp&&l&&(!only||l.t==='x')){
+  if(!exp&&l&&(only==='top'||!only||(only===true&&l.t==='x'))){
     const[w,h]=dim(l),b=l.b||0,hp=hpos(l);
     ctx.save();ctx.translate(l.x,l.y);ctx.rotate(l.r);
     ctx.strokeStyle='#5b8cff';ctx.fillStyle='#5b8cff';ctx.lineWidth=3;
@@ -765,7 +792,8 @@ function syncFrame(){
   if(pol){$('#fmir').checked=S.mirror;$('#fcut').checked=S.cut;$('#pgrid').hidden=S.mode==='free'}
   const on=S.mode==='grid'&&S.layout===-1;
   $('#sec-frames').hidden=!on;
-  $('#rowgap').hidden=S.mode==='free'||S.layout===-1;
+  $('#rowgap').hidden=S.mode==='free'||S.layout<0;
+  $('#rowrad').hidden=S.layout===-3;
   if(!on)return;
   $('#rowfad').hidden=S.mirror;$('#rowfedit').hidden=S.mirror;
   const rw=refW(),rh=rw/S.ratio,f=S.custom[S.sel],u=uf(),off=S.mirror&&S.sel===1?.5:0;
@@ -1033,9 +1061,118 @@ function showSend(){
 $('#sendlater').onclick=()=>$('#senddlg').close();
 $('#sendgo').addEventListener('click',()=>setTimeout(()=>$('#senddlg').close(),300));
 $('#senddlg').addEventListener('click',e=>{if(e.target===$('#senddlg'))$('#senddlg').close()});
+
+/* ===== шаблоны-рамки (template1.png, template2.png ...) ===== */
+const TPL=[];let TPLTMP=null;
+function tplOff(){
+  S.tpl=null;
+  const q=$('#qsize'),o=q.querySelector('[value=tpl]');o.hidden=o.disabled=true;
+  if(q.value==='tpl')q.value='auto';
+  markTpl();
+}
+function leaveTpl(){if(S.layout===-3){S.layout=2;tplOff();syncCells();buildLayouts();syncFrame()}}
+function markTpl(){[...$('#tpllist').children].forEach(b=>b.classList.toggle('on',!!S.tpl&&b.dataset.i===String(TPL.indexOf(S.tpl))))}
+/* окно шаблона = самая большая прозрачная область; из неё строим маску для фото и рамку (bbox) */
+function buildTpl(img,n){
+  const w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,900/Math.max(w,h)),mw=Math.max(1,Math.round(w*k)),mh=Math.max(1,Math.round(h*k));
+  const c=document.createElement('canvas');c.width=mw;c.height=mh;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,mw,mh);
+  const d=g.getImageData(0,0,mw,mh).data,N=mw*mh,lab=new Int32Array(N),q=new Int32Array(N);
+  let best=0,bestSize=0,cur=0;
+  for(let i=0;i<N;i++){
+    if(d[i*4+3]>=128||lab[i])continue;
+    cur++;let qs=0,qe=0;q[qe++]=i;lab[i]=cur;
+    while(qs<qe){
+      const p=q[qs++],x=p%mw,y=(p-x)/mw;
+      if(x>0){const a=p-1;if(!lab[a]&&d[a*4+3]<128){lab[a]=cur;q[qe++]=a}}
+      if(x<mw-1){const a=p+1;if(!lab[a]&&d[a*4+3]<128){lab[a]=cur;q[qe++]=a}}
+      if(y>0){const a=p-mw;if(!lab[a]&&d[a*4+3]<128){lab[a]=cur;q[qe++]=a}}
+      if(y<mh-1){const a=p+mw;if(!lab[a]&&d[a*4+3]<128){lab[a]=cur;q[qe++]=a}}
+    }
+    if(qe>bestSize){bestSize=qe;best=cur}
+  }
+  if(bestSize<N*.005)return null;
+  /* расширяем маску, чтобы фото заходило под полупрозрачный край окна */
+  const r=Math.max(2,Math.round(mw*.012)),m1=new Uint8Array(N),m2=new Uint8Array(N);
+  for(let y=0;y<mh;y++){
+    const pre=new Int32Array(mw+1);for(let x=0;x<mw;x++)pre[x+1]=pre[x]+(lab[y*mw+x]===best?1:0);
+    for(let x=0;x<mw;x++)m1[y*mw+x]=pre[Math.min(mw,x+r+1)]-pre[Math.max(0,x-r)]>0?1:0;
+  }
+  for(let x=0;x<mw;x++){
+    const pre=new Int32Array(mh+1);for(let y=0;y<mh;y++)pre[y+1]=pre[y]+m1[y*mw+x];
+    for(let y=0;y<mh;y++)m2[y*mw+x]=pre[Math.min(mh,y+r+1)]-pre[Math.max(0,y-r)]>0?1:0;
+  }
+  const mask=document.createElement('canvas');mask.width=mw;mask.height=mh;
+  const mg=mask.getContext('2d'),md=mg.createImageData(mw,mh);
+  let x0=mw,y0=mh,x1=0,y1=0;
+  for(let i=0;i<N;i++)if(m2[i]){md.data[i*4+3]=255;const x=i%mw,y=(i-x)/mw;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  mg.putImageData(md,0,0);
+  return{img,w,h,mask,name:'template'+n+'.png',n,bbox:{x:x0/mw,y:y0/mh,w:(x1-x0+1)/mw,h:(y1-y0+1)/mh}};
+}
+function drawTplPhoto(exp){
+  const t=S.tpl,H=W/S.ratio,r=rects()[0],c=S.cells[0];
+  if(!TPLTMP)TPLTMP=document.createElement('canvas');
+  if(TPLTMP.width!==W||TPLTMP.height!==Math.round(H)){TPLTMP.width=W;TPLTMP.height=Math.round(H)}
+  const g=TPLTMP.getContext('2d');
+  g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.clearRect(0,0,TPLTMP.width,TPLTMP.height);
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  if(c){
+    const[sx,sy,sw,sh]=srcOf(c),sc=clampCell(c,r),dw=sw*sc,dh=sh*sc;
+    g.drawImage(c.img,sx,sy,sw,sh,r.x+r.w/2-dw/2+c.ox,r.y+r.h/2-dh/2+c.oy,dw,dh);
+  }else if(!exp){
+    g.fillStyle='#e3e8f0';g.fillRect(r.x,r.y,r.w,r.h);
+    g.strokeStyle='#8d95a8';g.lineWidth=6*W/BASE;g.lineCap='round';
+    const cx=r.x+r.w/2,cy=r.y+r.h/2,k=Math.min(r.w,r.h)*.08;
+    g.beginPath();g.moveTo(cx-k,cy);g.lineTo(cx+k,cy);g.moveTo(cx,cy-k);g.lineTo(cx,cy+k);g.stroke();
+  }
+  g.globalCompositeOperation='destination-in';g.drawImage(t.mask,0,0,TPLTMP.width,TPLTMP.height);
+  g.globalCompositeOperation='source-over';
+  ctx.drawImage(TPLTMP,0,0);
+}
+function drawTplOverlay(){ctx.drawImage(S.tpl.img,0,0,W,Math.round(W/S.ratio))}
+function useTpl(i){
+  const t=TPL[i];if(!t)return;
+  S.tpl=t;S.layout=-3;S.paper=null;S.mirror=false;S.edit=false;S.ratio=t.w/t.h;S.sel=0;
+  const q=$('#qsize'),o=q.querySelector('[value=tpl]');o.hidden=o.disabled=false;o.textContent='Размер шаблона ('+t.w+'×'+t.h+' px)';q.value='tpl';
+  syncCells();buildLayouts();buildRatios();fit();draw();markTpl();
+}
+function tplList(){
+  const box=$('#tpllist');box.innerHTML='';
+  const names=(typeof TEMPLATES!=='undefined'&&TEMPLATES.names)||{};
+  TPL.forEach((t,i)=>{
+    const b=document.createElement('button');b.dataset.i=i;
+    const im=document.createElement('img');im.src=t.name;im.alt='';
+    const s=document.createElement('span');s.textContent=names[t.n]||('Шаблон '+t.n);
+    b.append(im,s);b.onclick=()=>useTpl(i);box.appendChild(b);
+  });
+  const no=document.createElement('button');no.className='wide';no.textContent='Обычный коллаж (без шаблона)';
+  no.onclick=()=>{if(S.layout===-3){leaveTpl();buildRatios();draw()}};box.appendChild(no);
+  $('#sec-tpl').hidden=!TPL.length;markTpl();
+}
+function loadTemplates(){
+  let n=1;
+  const next=()=>{
+    if(n>30){fin();return}
+    const im=new Image();
+    im.onload=()=>{
+      try{const t=buildTpl(im,n);if(t)TPL.push(t);else console.warn('В шаблоне template'+n+'.png не найдено прозрачное окно')}
+      catch(e){console.warn('Шаблоны не читаются при открытии файла двойным кликом: загрузите сайт на GitHub Pages',e);fin();return}
+      n++;next();
+    };
+    im.onerror=fin;
+    im.src='template'+n+'.png';
+  };
+  const fin=()=>{
+    tplList();
+    const st=(typeof TEMPLATES!=='undefined'&&+TEMPLATES.start)||0;
+    if(st>0){const i=TPL.findIndex(t=>t.n===st);if(i>=0)useTpl(i)}
+  };
+  next();
+}
 addEventListener('resize',fit);
 
 syncCells();buildLayouts();buildRatios();fit();draw();
+loadTemplates();
 </script>
 </body>
 </html>
